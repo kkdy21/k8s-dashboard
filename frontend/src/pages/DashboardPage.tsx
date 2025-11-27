@@ -53,23 +53,31 @@ export function DashboardPage() {
     totalNamespaces: 0
   })
 
-  const { data: clusterInfo, isLoading: clusterLoading } = useQuery({
+  const { data: clusterInfo, isLoading: clusterLoading, refetch: refetchCluster, isFetching: isFetchingCluster } = useQuery({
     queryKey: ['cluster-info'],
     queryFn: api.kubernetes.getClusterInfo,
     refetchInterval: 30000 // Refresh every 30 seconds
   })
 
-  const { data: namespaces } = useQuery({
+  const { data: namespaces, refetch: refetchNamespaces, isFetching: isFetchingNamespaces } = useQuery({
     queryKey: ['namespaces'],
     queryFn: api.kubernetes.getNamespaces,
     refetchInterval: 30000
   })
 
-  const { data: pods } = useQuery({
+  const { data: pods, refetch: refetchPods, isFetching: isFetchingPods } = useQuery({
     queryKey: ['pods'],
     queryFn: () => api.kubernetes.getPods('default'),
     refetchInterval: 10000
   })
+
+  const isFetching = isFetchingCluster || isFetchingNamespaces || isFetchingPods
+
+  const handleRefresh = () => {
+    refetchCluster()
+    refetchNamespaces()
+    refetchPods()
+  }
 
   useEffect(() => {
     if (clusterInfo && namespaces && pods) {
@@ -139,10 +147,11 @@ export function DashboardPage() {
               <span>Pods</span>
             </button>
             <button
-              onClick={() => window.location.reload()}
+              onClick={handleRefresh}
               className="p-3 rounded-xl bg-white/5 hover:bg-white/10 transition-colors"
+              title="Refresh"
             >
-              <RefreshCw className="w-5 h-5" />
+              <RefreshCw className={`w-5 h-5 ${isFetching ? 'animate-spin' : ''}`} />
             </button>
             <button
               onClick={handleLogout}

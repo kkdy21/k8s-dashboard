@@ -43,7 +43,7 @@ export function PodsPage() {
     queryFn: api.kubernetes.getNamespaces
   })
 
-  const { data: pods, isLoading, refetch } = useQuery({
+  const { data: pods, isLoading, refetch, isFetching } = useQuery({
     queryKey: ['pods', selectedNamespace],
     queryFn: () => api.kubernetes.getPods(selectedNamespace),
     refetchInterval: 10000
@@ -91,13 +91,17 @@ export function PodsPage() {
                 </Select.Icon>
               </Select.Trigger>
               <Select.Portal>
-                <Select.Content className="bg-black/90 backdrop-blur-xl border border-white/20 rounded-lg p-2">
-                  <Select.Viewport>
+                <Select.Content
+                  className="bg-black/90 backdrop-blur-xl border border-white/20 rounded-lg p-2 z-[9999] overflow-hidden shadow-xl"
+                  position="popper"
+                  sideOffset={5}
+                >
+                  <Select.Viewport className="max-h-60 overflow-y-auto">
                     {namespaces?.map((ns: NamespaceInfo) => (
                       <Select.Item
                         key={ns.name}
                         value={ns.name}
-                        className="px-3 py-2 rounded-md hover:bg-white/10 cursor-pointer outline-none text-white"
+                        className="px-3 py-2 rounded-md hover:bg-white/10 cursor-pointer outline-none text-white data-[highlighted]:bg-white/10"
                       >
                         <Select.ItemText>{ns.name}</Select.ItemText>
                       </Select.Item>
@@ -125,7 +129,7 @@ export function PodsPage() {
               className="p-2 rounded-lg bg-white/5 hover:bg-white/10 transition-colors"
               title="Refresh"
             >
-              <RefreshCw className="w-5 h-5" />
+              <RefreshCw className={`w-5 h-5 ${isFetching ? 'animate-spin' : ''}`} />
             </button>
 
             {/* Terminal Button */}

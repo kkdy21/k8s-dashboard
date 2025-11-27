@@ -1,6 +1,24 @@
 import axios, { AxiosInstance } from 'axios'
 import { useAuthStore } from '@/stores/auth'
-import type { LoginResponse, NamespaceInfo, PodInfo, ClusterInfo, LogResponse, PaginatedLogResponse, PodExecRequest, PodExecResponse } from '@/types/api'
+import type {
+  LoginResponse,
+  NamespaceInfo,
+  PodInfo,
+  ClusterInfo,
+  LogResponse,
+  PaginatedLogResponse,
+  PodExecRequest,
+  PodExecResponse,
+  ServiceInfo,
+  DeploymentInfo,
+  ConfigMapInfo,
+  ConfigMapDetail,
+  SecretInfo,
+  EventInfo,
+  NodeInfo,
+  PodDetail,
+  CommandExecuteResponse
+} from '@/types/api'
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1'
 
@@ -91,7 +109,7 @@ class ApiClient {
 
     executeCommand: (command: string) => {
       const sessionId = useAuthStore.getState().sessionId
-      return this.client.post('/k8s/execute', { session_id: sessionId, command })
+      return this.client.post<any, CommandExecuteResponse>('/k8s/execute', { session_id: sessionId, command })
     },
 
     // Paginated logs API for infinite scroll
@@ -146,6 +164,72 @@ class ApiClient {
         session_id: sessionId,
         ...request,
       })
+    },
+
+    // Services
+    getServices: (namespace = 'default') => {
+      const sessionId = useAuthStore.getState().sessionId
+      return this.client.get<any, ServiceInfo[]>(`/k8s/services?session_id=${sessionId}&namespace=${namespace}`)
+    },
+
+    // Deployments
+    getDeployments: (namespace = 'default') => {
+      const sessionId = useAuthStore.getState().sessionId
+      return this.client.get<any, DeploymentInfo[]>(`/k8s/deployments?session_id=${sessionId}&namespace=${namespace}`)
+    },
+
+    scaleDeployment: (namespace: string, deployment: string, replicas: number) => {
+      const sessionId = useAuthStore.getState().sessionId
+      return this.client.post('/k8s/deployments/scale', {
+        session_id: sessionId,
+        namespace,
+        deployment,
+        replicas,
+      })
+    },
+
+    restartDeployment: (namespace: string, deployment: string) => {
+      const sessionId = useAuthStore.getState().sessionId
+      return this.client.post('/k8s/deployments/restart', {
+        session_id: sessionId,
+        namespace,
+        deployment,
+      })
+    },
+
+    // ConfigMaps
+    getConfigMaps: (namespace = 'default') => {
+      const sessionId = useAuthStore.getState().sessionId
+      return this.client.get<any, ConfigMapInfo[]>(`/k8s/configmaps?session_id=${sessionId}&namespace=${namespace}`)
+    },
+
+    getConfigMapDetail: (name: string, namespace = 'default') => {
+      const sessionId = useAuthStore.getState().sessionId
+      return this.client.get<any, ConfigMapDetail>(`/k8s/configmaps/${name}?session_id=${sessionId}&namespace=${namespace}`)
+    },
+
+    // Secrets
+    getSecrets: (namespace = 'default') => {
+      const sessionId = useAuthStore.getState().sessionId
+      return this.client.get<any, SecretInfo[]>(`/k8s/secrets?session_id=${sessionId}&namespace=${namespace}`)
+    },
+
+    // Events
+    getEvents: (namespace = 'default', limit = 100) => {
+      const sessionId = useAuthStore.getState().sessionId
+      return this.client.get<any, EventInfo[]>(`/k8s/events?session_id=${sessionId}&namespace=${namespace}&limit=${limit}`)
+    },
+
+    // Nodes
+    getNodes: () => {
+      const sessionId = useAuthStore.getState().sessionId
+      return this.client.get<any, NodeInfo[]>(`/k8s/nodes?session_id=${sessionId}`)
+    },
+
+    // Pod Detail
+    getPodDetail: (name: string, namespace = 'default') => {
+      const sessionId = useAuthStore.getState().sessionId
+      return this.client.get<any, PodDetail>(`/k8s/pods/${name}/detail?session_id=${sessionId}&namespace=${namespace}`)
     },
   }
 }

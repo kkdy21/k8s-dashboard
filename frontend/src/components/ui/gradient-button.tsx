@@ -3,15 +3,20 @@ import { cn } from '@/lib/utils'
 import { motion } from 'framer-motion'
 import { Loader2 } from 'lucide-react'
 
-interface GradientButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+interface GradientButtonProps {
   variant?: 'primary' | 'secondary' | 'success' | 'danger'
   size?: 'sm' | 'md' | 'lg'
   isLoading?: boolean
   icon?: React.ReactNode
+  children?: React.ReactNode
+  className?: string
+  disabled?: boolean
+  onClick?: () => void
+  type?: 'button' | 'submit' | 'reset'
 }
 
 export const GradientButton = React.forwardRef<HTMLButtonElement, GradientButtonProps>(
-  ({ className, children, variant = 'primary', size = 'md', isLoading = false, icon, ...props }, ref) => {
+  ({ className, children, variant = 'primary', size = 'md', isLoading = false, icon, disabled, onClick, type = 'button' }, ref) => {
     const gradients = {
       primary: 'bg-gradient-to-r from-pink-500 via-purple-500 to-indigo-500 hover:from-pink-600 hover:via-purple-600 hover:to-indigo-600',
       secondary: 'bg-gradient-to-r from-cyan-500 via-blue-500 to-purple-500 hover:from-cyan-600 hover:via-blue-600 hover:to-purple-600',
@@ -28,9 +33,11 @@ export const GradientButton = React.forwardRef<HTMLButtonElement, GradientButton
     return (
       <motion.button
         ref={ref}
+        type={type}
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.95 }}
-        disabled={isLoading || props.disabled}
+        disabled={isLoading || disabled}
+        onClick={onClick}
         className={cn(
           gradients[variant],
           sizes[size],
@@ -42,7 +49,6 @@ export const GradientButton = React.forwardRef<HTMLButtonElement, GradientButton
           'overflow-hidden',
           className
         )}
-        {...props}
       >
         <span className="relative z-10 flex items-center gap-2">
           {isLoading ? (
