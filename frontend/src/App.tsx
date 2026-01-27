@@ -1,21 +1,9 @@
-import { useEffect } from 'react'
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'react-hot-toast'
 import { LoginPage } from '@/pages/LoginPage'
-import { DashboardPage } from '@/pages/DashboardPage'
-import { PodsPage } from '@/pages/PodsPage'
-import { LogsPage } from '@/pages/LogsPage'
-import { ServicesPage } from '@/pages/ServicesPage'
-import { DeploymentsPage } from '@/pages/DeploymentsPage'
-import { ConfigMapsPage } from '@/pages/ConfigMapsPage'
-import { SecretsPage } from '@/pages/SecretsPage'
-import { EventsPage } from '@/pages/EventsPage'
-import { NodesPage } from '@/pages/NodesPage'
-import { SettingsPage } from '@/pages/SettingsPage'
-import { Layout } from '@/components/layout/Layout'
+import { MainPage } from '@/pages/MainPage'
 import { useAuthStore } from '@/stores/auth'
-import { useThemeStore } from '@/stores/theme'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -33,24 +21,10 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     return <Navigate to="/login" replace />
   }
 
-  return <Layout>{children}</Layout>
+  return <>{children}</>
 }
 
 function App() {
-  const theme = useThemeStore(state => state.theme)
-
-  // Apply theme on initial load
-  useEffect(() => {
-    const root = document.documentElement
-    if (theme === 'dark') {
-      root.classList.add('dark')
-      root.classList.remove('light')
-    } else {
-      root.classList.add('light')
-      root.classList.remove('dark')
-    }
-  }, [theme])
-
   return (
     <QueryClientProvider client={queryClient}>
       <Router>
@@ -60,82 +34,11 @@ function App() {
             path="/"
             element={
               <ProtectedRoute>
-                <DashboardPage />
+                <MainPage />
               </ProtectedRoute>
             }
           />
-          <Route
-            path="/pods"
-            element={
-              <ProtectedRoute>
-                <PodsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/logs/:namespace/:pod"
-            element={
-              <ProtectedRoute>
-                <LogsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/services"
-            element={
-              <ProtectedRoute>
-                <ServicesPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/deployments"
-            element={
-              <ProtectedRoute>
-                <DeploymentsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/configmaps"
-            element={
-              <ProtectedRoute>
-                <ConfigMapsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/secrets"
-            element={
-              <ProtectedRoute>
-                <SecretsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/events"
-            element={
-              <ProtectedRoute>
-                <EventsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/nodes"
-            element={
-              <ProtectedRoute>
-                <NodesPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/settings"
-            element={
-              <ProtectedRoute>
-                <SettingsPage />
-              </ProtectedRoute>
-            }
-          />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Router>
       <Toaster
@@ -143,10 +46,21 @@ function App() {
         toastOptions={{
           duration: 4000,
           style: {
-            background: 'rgba(0, 0, 0, 0.8)',
-            color: '#fff',
-            backdropFilter: 'blur(10px)',
-            border: '1px solid rgba(255, 255, 255, 0.1)',
+            background: 'hsl(222.2 84% 8%)',
+            color: 'hsl(210 40% 98%)',
+            border: '1px solid hsl(217.2 32.6% 17.5%)',
+          },
+          success: {
+            iconTheme: {
+              primary: 'hsl(142.1 76.2% 36.3%)',
+              secondary: 'hsl(210 40% 98%)',
+            },
+          },
+          error: {
+            iconTheme: {
+              primary: 'hsl(0 84.2% 60.2%)',
+              secondary: 'hsl(210 40% 98%)',
+            },
           },
         }}
       />

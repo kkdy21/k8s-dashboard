@@ -1,7 +1,7 @@
 """Authentication endpoints"""
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel
-from typing import Optional
+from typing import Optional, Tuple
 from datetime import datetime, timedelta
 from jose import jwt
 import secrets
@@ -37,7 +37,7 @@ async def login(request: LoginRequest):
     session_id = secrets.token_urlsafe(32)
 
     # Create SSH connection
-    success = ssh_manager.create_connection(
+    success, error_msg = ssh_manager.create_connection(
         session_id=session_id,
         hostname=request.hostname,
         username=request.username,
@@ -49,7 +49,7 @@ async def login(request: LoginRequest):
     if not success:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Failed to establish SSH connection"
+            detail=error_msg or "Failed to establish SSH connection"
         )
 
     # Create access token

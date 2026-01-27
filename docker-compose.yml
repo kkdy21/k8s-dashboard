@@ -22,7 +22,7 @@ services:
       dockerfile: ./docker/Dockerfile.backend
     container_name: k8s-dashboard-backend
     ports:
-      - "8000:8000"
+      - "40006:8000"
     environment:
       - REDIS_HOST=redis
       - REDIS_PORT=6379

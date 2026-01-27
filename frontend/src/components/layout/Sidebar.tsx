@@ -1,244 +1,284 @@
-import { useState } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
-import {
-  LayoutDashboard,
-  Box,
-  Server,
-  Network,
-  FileJson,
-  Lock,
-  Activity,
-  Settings,
-  LogOut,
-  ChevronLeft,
-  ChevronRight,
-  Sun,
-  Moon,
-  Layers,
-  Menu,
-  X
-} from 'lucide-react'
-import { useAuthStore } from '@/stores/auth'
-import { useThemeStore } from '@/stores/theme'
-import { cn } from '@/lib/utils'
+import { useState, useEffect, useMemo, useRef } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Box, ChevronDown, ChevronRight, ChevronLeft, Loader2, Search, X, GripVertical } from 'lucide-react'
 import { api } from '@/services/api'
+import { cn } from '@/lib/utils'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import type { NamespaceInfo, PodInfo } from '@/types/api'
 
-interface NavItem {
-  icon: React.ElementType
-  label: string
-  path: string
-  badge?: number
+interface SidebarProps {
+  selectedNamespace: string | null
+  selectedPod: string | null
+  selectedContainer: string | null
+  onSelectNamespace: (namespace: string) => void
+  onSelectPod: (pod: string, containers: string[]) => void
+  onSelectContainer: (container: string) => void
+  isCollapsed: boolean
+  onToggleCollapse: () => void
 }
 
-const navItems: NavItem[] = [
-  { icon: LayoutDashboard, label: 'Dashboard', path: '/' },
-  { icon: Box, label: 'Pods', path: '/pods' },
-  { icon: Layers, label: 'Deployments', path: '/deployments' },
-  { icon: Network, label: 'Services', path: '/services' },
-  { icon: FileJson, label: 'ConfigMaps', path: '/configmaps' },
-  { icon: Lock, label: 'Secrets', path: '/secrets' },
-  { icon: Activity, label: 'Events', path: '/events' },
-  { icon: Server, label: 'Nodes', path: '/nodes' },
-]
+export function Sidebar({
+  selectedNamespace,
+  selectedPod,
+  selectedContainer,
+  onSelectNamespace,
+  onSelectPod,
+  onSelectContainer,
+  isCollapsed,
+  onToggleCollapse,
+}: SidebarProps) {
+  const [expandedNamespace, setExpandedNamespace] = useState<string | null>(null)
+  const [expandedPod, setExpandedPod] = useState<string | null>(null)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [width, setWidth] = useState(256)
+  const [isResizing, setIsResizing] = useState(false)
+  const sidebarRef = useRef<HTMLDivElement>(null)
 
-export function Sidebar() {
-  const navigate = useNavigate()
-  const location = useLocation()
-  const { user, clearAuth } = useAuthStore()
-  const { theme, toggleTheme } = useThemeStore()
-  const [collapsed, setCollapsed] = useState(false)
-  const [mobileOpen, setMobileOpen] = useState(false)
+  // Fetch namespaces
+  const { data: namespaces = [], isLoading: namespacesLoading } = useQuery<NamespaceInfo[]>({
+    queryKey: ['namespaces'],
+    queryFn: () => api.kubernetes.getNamespaces(),
+    refetchInterval: 30000,
+  })
 
-  const handleLogout = async () => {
-    await api.auth.logout()
-    clearAuth()
-    navigate('/login')
-  }
+  // Fetch pods for selected namespace
+  const { data: pods = [], isLoading: podsLoading } = useQuery<PodInfo[]>({
+    queryKey: ['pods', selectedNamespace],
+    queryFn: () => api.kubernetes.getPods(selectedNamespace!),
+    enabled: !!selectedNamespace,
+    refetchInterval: 10000,
+  })
 
-  const isActive = (path: string) => {
-    if (path === '/') {
-      return location.pathname === '/'
+  // Filter namespaces based on search
+  const filteredNamespaces = useMemo(() => {
+    if (!searchQuery.trim()) return namespaces
+    const query = searchQuery.toLowerCase()
+    return namespaces.filter(ns => ns.name.toLowerCase().includes(query))
+  }, [namespaces, searchQuery])
+
+  // Filter pods based on search
+  const filteredPods = useMemo(() => {
+    if (!searchQuery.trim()) return pods
+    const query = searchQuery.toLowerCase()
+    return pods.filter(pod => pod.name.toLowerCase().includes(query))
+  }, [pods, searchQuery])
+
+  // Resize handlers
+  useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!isResizing) return
+      const newWidth = e.clientX
+      if (newWidth >= 200 && newWidth <= 500) {
+        setWidth(newWidth)
+      }
     }
-    return location.pathname.startsWith(path)
+
+    const handleMouseUp = () => {
+      setIsResizing(false)
+    }
+
+    if (isResizing) {
+      document.addEventListener('mousemove', handleMouseMove)
+      document.addEventListener('mouseup', handleMouseUp)
+    }
+
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove)
+      document.removeEventListener('mouseup', handleMouseUp)
+    }
+  }, [isResizing])
+
+  const handleNamespaceClick = (namespace: string) => {
+    if (expandedNamespace === namespace) {
+      // 다시 클릭하면 접기
+      setExpandedNamespace(null)
+    } else {
+      setExpandedNamespace(namespace)
+      onSelectNamespace(namespace)
+    }
   }
 
-  const SidebarContent = () => (
-    <>
-      {/* Logo */}
-      <div className={cn(
-        "flex items-center gap-3 px-4 py-6 border-b border-white/10",
-        collapsed && "justify-center px-2"
-      )}>
-        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-pink-500 to-violet-500 flex items-center justify-center">
-          <Server className="w-6 h-6 text-white" />
-        </div>
-        {!collapsed && (
-          <div>
-            <h1 className="font-bold text-lg text-gradient">K8s Dashboard</h1>
-            <p className="text-xs text-muted-foreground truncate max-w-[140px]">
-              {user?.hostname}
-            </p>
-          </div>
-        )}
+  const handlePodClick = (pod: PodInfo) => {
+    if (selectedPod === pod.name) {
+      // 다시 클릭하면 접기
+      setExpandedPod(expandedPod === pod.name ? null : pod.name)
+    } else {
+      setExpandedPod(pod.name)
+      onSelectPod(pod.name, pod.containers)
+      if (pod.containers.length > 0) {
+        onSelectContainer(pod.containers[0])
+      }
+    }
+  }
+
+  const handleContainerClick = (container: string) => {
+    onSelectContainer(container)
+  }
+
+  const getStatusColor = (status: string) => {
+    switch (status.toLowerCase()) {
+      case 'running':
+        return 'success'
+      case 'pending':
+        return 'warning'
+      case 'failed':
+      case 'error':
+      case 'crashloopbackoff':
+        return 'destructive'
+      default:
+        return 'secondary'
+    }
+  }
+
+  if (isCollapsed) {
+    return (
+      <div className="w-12 h-full bg-card border-r border-border flex flex-col items-center py-2">
+        <Button variant="ghost" size="icon" onClick={onToggleCollapse} className="h-8 w-8">
+          <ChevronRight className="h-4 w-4" />
+        </Button>
       </div>
-
-      {/* Navigation */}
-      <nav className="flex-1 py-4 px-2 space-y-1 overflow-y-auto">
-        {navItems.map((item) => (
-          <button
-            key={item.path}
-            onClick={() => {
-              navigate(item.path)
-              setMobileOpen(false)
-            }}
-            className={cn(
-              "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200",
-              "hover:bg-white/10",
-              isActive(item.path)
-                ? "bg-gradient-to-r from-pink-500/20 to-violet-500/20 text-white border border-white/20"
-                : "text-muted-foreground",
-              collapsed && "justify-center px-2"
-            )}
-            title={collapsed ? item.label : undefined}
-          >
-            <item.icon className={cn(
-              "w-5 h-5 flex-shrink-0",
-              isActive(item.path) && "text-pink-400"
-            )} />
-            {!collapsed && (
-              <>
-                <span className="flex-1 text-left text-sm font-medium">{item.label}</span>
-                {item.badge && (
-                  <span className="px-2 py-0.5 text-xs rounded-full bg-pink-500/20 text-pink-400">
-                    {item.badge}
-                  </span>
-                )}
-              </>
-            )}
-          </button>
-        ))}
-      </nav>
-
-      {/* Bottom Actions */}
-      <div className="p-4 border-t border-white/10 space-y-2">
-        {/* Theme Toggle */}
-        <button
-          onClick={toggleTheme}
-          className={cn(
-            "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all",
-            "hover:bg-white/10 text-muted-foreground",
-            collapsed && "justify-center px-2"
-          )}
-          title={collapsed ? `Switch to ${theme === 'dark' ? 'light' : 'dark'} mode` : undefined}
-        >
-          {theme === 'dark' ? (
-            <Sun className="w-5 h-5" />
-          ) : (
-            <Moon className="w-5 h-5" />
-          )}
-          {!collapsed && (
-            <span className="text-sm font-medium">
-              {theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
-            </span>
-          )}
-        </button>
-
-        {/* Settings */}
-        <button
-          onClick={() => navigate('/settings')}
-          className={cn(
-            "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all",
-            "hover:bg-white/10 text-muted-foreground",
-            collapsed && "justify-center px-2"
-          )}
-          title={collapsed ? 'Settings' : undefined}
-        >
-          <Settings className="w-5 h-5" />
-          {!collapsed && <span className="text-sm font-medium">Settings</span>}
-        </button>
-
-        {/* Logout */}
-        <button
-          onClick={handleLogout}
-          className={cn(
-            "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all",
-            "hover:bg-red-500/20 text-red-400",
-            collapsed && "justify-center px-2"
-          )}
-          title={collapsed ? 'Logout' : undefined}
-        >
-          <LogOut className="w-5 h-5" />
-          {!collapsed && <span className="text-sm font-medium">Logout</span>}
-        </button>
-      </div>
-
-      {/* Collapse Button (Desktop) */}
-      <button
-        onClick={() => setCollapsed(!collapsed)}
-        className="hidden md:flex absolute -right-3 top-20 w-6 h-6 rounded-full bg-gradient-to-r from-pink-500 to-violet-500 items-center justify-center shadow-lg hover:scale-110 transition-transform"
-      >
-        {collapsed ? (
-          <ChevronRight className="w-4 h-4 text-white" />
-        ) : (
-          <ChevronLeft className="w-4 h-4 text-white" />
-        )}
-      </button>
-    </>
-  )
+    )
+  }
 
   return (
-    <>
-      {/* Mobile Menu Button */}
-      <button
-        onClick={() => setMobileOpen(true)}
-        className="md:hidden fixed top-4 left-4 z-50 p-2 rounded-xl bg-white/10 backdrop-blur-xl border border-white/20"
-      >
-        <Menu className="w-6 h-6" />
-      </button>
+    <div
+      ref={sidebarRef}
+      className="h-full bg-card border-r border-border flex flex-col relative"
+      style={{ width: `${width}px` }}
+    >
+      <div className="p-3 border-b border-border flex items-center justify-between">
+        <h2 className="text-sm font-semibold">K8s Explorer</h2>
+        <Button variant="ghost" size="icon" onClick={onToggleCollapse} className="h-7 w-7">
+          <ChevronLeft className="h-4 w-4" />
+        </Button>
+      </div>
 
-      {/* Mobile Overlay */}
-      {mobileOpen && (
-        <div
-          className="md:hidden fixed inset-0 bg-black/50 backdrop-blur-sm z-40"
-          onClick={() => setMobileOpen(false)}
-        />
-      )}
+      <div className="p-2 border-b border-border">
+        <div className="relative">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+          <Input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search..."
+            className="h-8 pl-8 pr-8 text-xs"
+          />
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
 
-      {/* Mobile Sidebar */}
-      <aside
+      <ScrollArea className="flex-1">
+        <div className="p-2">
+          {namespacesLoading ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+            </div>
+          ) : filteredNamespaces.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-4">
+              {searchQuery ? 'No matches' : 'No namespaces'}
+            </p>
+          ) : (
+            <div className="space-y-0.5">
+              {filteredNamespaces.map((ns) => (
+                <div key={ns.name}>
+                  <button
+                    onClick={() => handleNamespaceClick(ns.name)}
+                    className={cn(
+                      'w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-sm',
+                      'hover:bg-accent transition-colors',
+                      expandedNamespace === ns.name && 'bg-accent'
+                    )}
+                  >
+                    {expandedNamespace === ns.name ? (
+                      <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                    )}
+                    <span className="truncate flex-1 text-left">{ns.name}</span>
+                  </button>
+
+                  {expandedNamespace === ns.name && selectedNamespace === ns.name && (
+                    <div className="ml-4 mt-1 space-y-0.5">
+                      {podsLoading ? (
+                        <div className="flex items-center gap-2 py-2 pl-2">
+                          <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
+                          <span className="text-xs text-muted-foreground">Loading...</span>
+                        </div>
+                      ) : filteredPods.length === 0 ? (
+                        <p className="text-xs text-muted-foreground pl-6 py-2">No pods</p>
+                      ) : (
+                        filteredPods.map((pod) => (
+                          <div key={pod.name}>
+                            <button
+                              onClick={() => handlePodClick(pod)}
+                              className={cn(
+                                'w-full flex items-center gap-2 px-2 py-1 rounded-md text-xs',
+                                'hover:bg-accent transition-colors',
+                                selectedPod === pod.name && 'bg-primary/20 text-primary'
+                              )}
+                            >
+                              {pod.containers.length > 1 ? (
+                                expandedPod === pod.name ? (
+                                  <ChevronDown className="h-3 w-3 text-muted-foreground" />
+                                ) : (
+                                  <ChevronRight className="h-3 w-3 text-muted-foreground" />
+                                )
+                              ) : (
+                                <Box className="h-3 w-3 text-muted-foreground" />
+                              )}
+                              <span className="truncate flex-1 text-left">{pod.name}</span>
+                              <Badge variant={getStatusColor(pod.status)} className="text-[10px] px-1 py-0">
+                                {pod.status}
+                              </Badge>
+                            </button>
+
+                            {expandedPod === pod.name && pod.containers.length > 1 && (
+                              <div className="ml-5 mt-0.5 space-y-0.5">
+                                {pod.containers.map((container) => (
+                                  <button
+                                    key={container}
+                                    onClick={() => handleContainerClick(container)}
+                                    className={cn(
+                                      'w-full flex items-center gap-2 px-2 py-1 rounded-md text-xs',
+                                      'hover:bg-accent transition-colors',
+                                      selectedContainer === container && 'bg-primary/20 text-primary'
+                                    )}
+                                  >
+                                    <Box className="h-2.5 w-2.5 text-muted-foreground" />
+                                    <span className="truncate">{container}</span>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </ScrollArea>
+
+      {/* Resize handle */}
+      <div
         className={cn(
-          "md:hidden fixed inset-y-0 left-0 z-50 w-64 transform transition-transform duration-300",
-          "bg-black/80 backdrop-blur-xl border-r border-white/10",
-          "flex flex-col",
-          mobileOpen ? "translate-x-0" : "-translate-x-full"
+          'absolute top-0 right-0 w-1 h-full cursor-col-resize hover:bg-primary/50 transition-colors',
+          isResizing && 'bg-primary/50'
         )}
-      >
-        <button
-          onClick={() => setMobileOpen(false)}
-          className="absolute top-4 right-4 p-2 rounded-lg hover:bg-white/10"
-        >
-          <X className="w-5 h-5" />
-        </button>
-        <SidebarContent />
-      </aside>
-
-      {/* Desktop Sidebar */}
-      <aside
-        className={cn(
-          "hidden md:flex fixed inset-y-0 left-0 z-40",
-          "bg-black/40 backdrop-blur-xl border-r border-white/10",
-          "flex-col transition-all duration-300",
-          collapsed ? "w-20" : "w-64"
-        )}
-      >
-        <SidebarContent />
-      </aside>
-
-      {/* Spacer for main content */}
-      <div className={cn(
-        "hidden md:block flex-shrink-0 transition-all duration-300",
-        collapsed ? "w-20" : "w-64"
-      )} />
-    </>
+        onMouseDown={() => setIsResizing(true)}
+      />
+    </div>
   )
 }

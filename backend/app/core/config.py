@@ -19,9 +19,9 @@ class Settings(BaseSettings):
     # CORS Origins
     BACKEND_CORS_ORIGINS: List[str] = [
         "http://localhost:50006",
-        "http://localhost:8000",
+        "http://localhost:40006",
         "http://127.0.0.1:50006",
-        "http://127.0.0.1:8000",
+        "http://127.0.0.1:40006",
     ]
 
     # Redis Configuration

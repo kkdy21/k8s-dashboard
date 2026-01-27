@@ -1,245 +1,202 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { motion } from 'framer-motion'
-import { User, Lock, Server, Key, CloudCog } from 'lucide-react'
-import { GlassCard } from '@/components/ui/glass-card'
-import { GradientButton } from '@/components/ui/gradient-button'
-import * as Tabs from '@radix-ui/react-tabs'
-import * as Checkbox from '@radix-ui/react-checkbox'
-import { CheckIcon } from '@radix-ui/react-icons'
-import { useAuthStore } from '@/stores/auth'
+import { Server, User, Lock, Key, Loader2 } from 'lucide-react'
 import { api } from '@/services/api'
+import { useAuthStore } from '@/stores/auth'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import toast from 'react-hot-toast'
+
+interface AppConfig {
+  defaultLogin?: {
+    hostname?: string
+    port?: number
+    username?: string
+  }
+}
 
 export function LoginPage() {
   const navigate = useNavigate()
-  const setAuth = useAuthStore(state => state.setAuth)
-  const [loading, setLoading] = useState(false)
-  const [authMethod, setAuthMethod] = useState('password')
-  const [rememberMe, setRememberMe] = useState(false)
+  const setAuth = useAuthStore((state) => state.setAuth)
 
+  const [authMethod, setAuthMethod] = useState<'password' | 'key'>('password')
+  const [isLoading, setIsLoading] = useState(false)
   const [formData, setFormData] = useState({
-    hostname: '3.34.204.78',
-    port: 51022,
-    username: 'rowan@mz.co.kr',
+    hostname: '',
+    port: 22,
+    username: '',
     password: '',
     privateKey: '',
   })
 
+  // Load config on mount
+  useEffect(() => {
+    fetch('/config.json')
+      .then((res) => res.json())
+      .then((config: AppConfig) => {
+        if (config.defaultLogin) {
+          setFormData((prev) => ({
+            ...prev,
+            hostname: config.defaultLogin?.hostname || prev.hostname,
+            port: config.defaultLogin?.port || prev.port,
+            username: config.defaultLogin?.username || prev.username,
+          }))
+        }
+      })
+      .catch((err) => {
+        console.warn('Failed to load config.json:', err)
+      })
+  }, [])
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const { name, value } = e.target
+    setFormData((prev) => ({
+      ...prev,
+      [name]: name === 'port' ? parseInt(value) || 22 : value,
+    }))
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setLoading(true)
+    setIsLoading(true)
 
     try {
-      const payload = {
-        ...formData,
-        port: Number(formData.port),
+      const response = await api.auth.login({
+        hostname: formData.hostname,
+        port: formData.port,
+        username: formData.username,
         password: authMethod === 'password' ? formData.password : undefined,
         private_key: authMethod === 'key' ? formData.privateKey : undefined,
-        remember_me: rememberMe,
-      }
-
-      const response = await api.auth.login(payload)
+        remember_me: true,
+      })
 
       setAuth(response.access_token, response.session_id, {
         username: formData.username,
         hostname: formData.hostname,
       })
 
-      toast.success('Successfully connected to Kubernetes cluster!')
+      toast.success('Connected successfully')
       navigate('/')
     } catch (error: any) {
-      toast.error(error.response?.data?.detail || 'Failed to connect')
+      const message = error.response?.data?.detail || 'Connection failed'
+      toast.error(message)
     } finally {
-      setLoading(false)
+      setIsLoading(false)
     }
   }
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    setFormData(prev => ({
-      ...prev,
-      [e.target.name]: e.target.value,
-    }))
-  }
-
   return (
-    <div className="min-h-screen flex items-center justify-center relative overflow-hidden">
-      {/* Animated Background */}
-      <div className="absolute inset-0 animated-gradient opacity-40" />
+    <div className="min-h-screen bg-background flex items-center justify-center p-4">
+      <Card className="w-full max-w-md">
+        <CardHeader className="text-center">
+          <CardTitle className="text-2xl font-bold">K8s Dashboard</CardTitle>
+          <CardDescription>
+            Connect to your Kubernetes cluster via SSH
+          </CardDescription>
+        </CardHeader>
 
-      {/* Floating orbs */}
-      <motion.div
-        className="absolute top-20 left-20 w-72 h-72 bg-purple-500 rounded-full filter blur-3xl opacity-30"
-        animate={{
-          x: [0, 100, 0],
-          y: [0, -100, 0],
-        }}
-        transition={{
-          duration: 20,
-          repeat: Infinity,
-          ease: "easeInOut",
-        }}
-      />
-      <motion.div
-        className="absolute bottom-20 right-20 w-96 h-96 bg-pink-500 rounded-full filter blur-3xl opacity-30"
-        animate={{
-          x: [0, -100, 0],
-          y: [0, 100, 0],
-        }}
-        transition={{
-          duration: 25,
-          repeat: Infinity,
-          ease: "easeInOut",
-        }}
-      />
-
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="relative z-10 w-full max-w-md mx-4"
-      >
-        <GlassCard className="p-8">
-          <div className="text-center mb-8">
-            <motion.div
-              initial={{ scale: 0 }}
-              animate={{ scale: 1 }}
-              transition={{ type: "spring", duration: 0.5 }}
-              className="inline-flex items-center justify-center w-20 h-20 mb-4 rounded-2xl gradient-primary"
-            >
-              <CloudCog className="w-10 h-10 text-white" />
-            </motion.div>
-            <h1 className="text-3xl font-bold text-gradient mb-2">K8s Dashboard</h1>
-            <p className="text-muted-foreground">Kubernetes 클러스터에 연결</p>
-            <p className="text-xs text-yellow-500 mt-2">
-              실제 SSH 서버 주소를 입력해주세요 (예: bastion 서버 IP)
-            </p>
-          </div>
-
+        <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-foreground/80">SSH Hostname</label>
-              <div className="relative">
-                <Server className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                <input
-                  type="text"
-                  name="hostname"
-                  value={formData.hostname}
-                  onChange={handleInputChange}
-                  className="w-full pl-10 pr-3 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:border-primary/50 focus:bg-white/10 transition-all"
-                  placeholder="예: bastion.example.com 또는 192.168.1.100"
-                  required
-                />
+            {/* Server info */}
+            <div className="space-y-3">
+              <div className="flex gap-3">
+                <div className="flex-1">
+                  <label className="text-sm font-medium mb-1.5 block">Hostname</label>
+                  <div className="relative">
+                    <Server className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      name="hostname"
+                      value={formData.hostname}
+                      onChange={handleInputChange}
+                      placeholder="192.168.1.100"
+                      className="pl-9"
+                      required
+                    />
+                  </div>
+                </div>
+                <div className="w-24">
+                  <label className="text-sm font-medium mb-1.5 block">Port</label>
+                  <Input
+                    name="port"
+                    type="number"
+                    value={formData.port}
+                    onChange={handleInputChange}
+                    min={1}
+                    max={65535}
+                  />
+                </div>
               </div>
-            </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground/80">Username</label>
+              <div>
+                <label className="text-sm font-medium mb-1.5 block">Username</label>
                 <div className="relative">
-                  <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <input
-                    type="text"
+                  <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
                     name="username"
                     value={formData.username}
                     onChange={handleInputChange}
-                    className="w-full pl-10 pr-3 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:border-primary/50 focus:bg-white/10 transition-all"
+                    placeholder="root"
+                    className="pl-9"
                     required
                   />
                 </div>
               </div>
-
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground/80">Port</label>
-                <input
-                  type="number"
-                  name="port"
-                  value={formData.port}
-                  onChange={handleInputChange}
-                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:border-primary/50 focus:bg-white/10 transition-all"
-                  required
-                />
-              </div>
             </div>
 
-            <Tabs.Root value={authMethod} onValueChange={setAuthMethod}>
-              <Tabs.List className="grid grid-cols-2 gap-2 p-1 bg-white/5 rounded-lg">
-                <Tabs.Trigger
-                  value="password"
-                  className="flex items-center justify-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium transition-all data-[state=active]:bg-white/10 data-[state=active]:text-primary"
-                >
-                  <Lock className="w-3.5 h-3.5" />
+            {/* Auth method tabs */}
+            <Tabs value={authMethod} onValueChange={(v) => setAuthMethod(v as 'password' | 'key')}>
+              <TabsList className="w-full">
+                <TabsTrigger value="password" className="flex-1">
+                  <Lock className="h-4 w-4 mr-2" />
                   Password
-                </Tabs.Trigger>
-                <Tabs.Trigger
-                  value="key"
-                  className="flex items-center justify-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium transition-all data-[state=active]:bg-white/10 data-[state=active]:text-primary"
-                >
-                  <Key className="w-3.5 h-3.5" />
+                </TabsTrigger>
+                <TabsTrigger value="key" className="flex-1">
+                  <Key className="h-4 w-4 mr-2" />
                   Private Key
-                </Tabs.Trigger>
-              </Tabs.List>
+                </TabsTrigger>
+              </TabsList>
 
-              <Tabs.Content value="password" className="mt-4 space-y-2">
-                <label className="text-sm font-medium text-foreground/80">Password</label>
+              <TabsContent value="password" className="mt-3">
                 <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <input
-                    type="password"
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
                     name="password"
+                    type="password"
                     value={formData.password}
                     onChange={handleInputChange}
-                    className="w-full pl-10 pr-3 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:border-primary/50 focus:bg-white/10 transition-all"
                     placeholder="Enter password"
-                    required={authMethod === 'password'}
+                    className="pl-9"
                   />
                 </div>
-              </Tabs.Content>
+              </TabsContent>
 
-              <Tabs.Content value="key" className="mt-4 space-y-2">
-                <label className="text-sm font-medium text-foreground/80">Private Key</label>
+              <TabsContent value="key" className="mt-3">
                 <textarea
                   name="privateKey"
                   value={formData.privateKey}
                   onChange={handleInputChange}
-                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:border-primary/50 focus:bg-white/10 transition-all h-32 resize-none"
-                  placeholder="Paste your private key here..."
-                  required={authMethod === 'key'}
+                  placeholder="-----BEGIN OPENSSH PRIVATE KEY-----&#10;...&#10;-----END OPENSSH PRIVATE KEY-----"
+                  className="w-full h-32 px-3 py-2 text-sm font-mono bg-transparent border border-input rounded-md resize-none focus:outline-none focus:ring-1 focus:ring-ring"
                 />
-              </Tabs.Content>
-            </Tabs.Root>
+              </TabsContent>
+            </Tabs>
 
-            <div className="flex items-center gap-2 mt-4">
-              <Checkbox.Root
-                className="flex items-center justify-center w-5 h-5 bg-white/5 border border-white/20 rounded"
-                checked={rememberMe}
-                onCheckedChange={(checked) => setRememberMe(checked as boolean)}
-              >
-                <Checkbox.Indicator>
-                  <CheckIcon className="w-4 h-4 text-primary" />
-                </Checkbox.Indicator>
-              </Checkbox.Root>
-              <label className="text-sm text-foreground/80">Remember connection details</label>
-            </div>
-
-            <GradientButton
-              type="submit"
-              size="lg"
-              isLoading={loading}
-              className="w-full mt-6"
-              icon={<CloudCog className="w-5 h-5" />}
-            >
-              {loading ? 'Connecting...' : 'Connect to Cluster'}
-            </GradientButton>
+            {/* Submit button */}
+            <Button type="submit" className="w-full" disabled={isLoading}>
+              {isLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Connecting...
+                </>
+              ) : (
+                'Connect'
+              )}
+            </Button>
           </form>
-
-          <div className="mt-6 text-center">
-            <p className="text-xs text-muted-foreground">
-              Secure SSH connection with automatic keep-alive
-            </p>
-          </div>
-        </GlassCard>
-      </motion.div>
+        </CardContent>
+      </Card>
     </div>
   )
 }

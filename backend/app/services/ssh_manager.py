@@ -3,7 +3,8 @@ import paramiko
 import threading
 import time
 import logging
-from typing import Dict, Optional, Any
+import socket
+from typing import Dict, Optional, Any, Tuple
 from contextlib import contextmanager
 
 logger = logging.getLogger(__name__)
@@ -33,8 +34,8 @@ class SSHManager:
         password: Optional[str] = None,
         private_key: Optional[str] = None,
         port: int = 22
-    ) -> bool:
-        """Create and store SSH connection"""
+    ) -> Tuple[bool, Optional[str]]:
+        """Create and store SSH connection. Returns (success, error_message)"""
         try:
             client = paramiko.SSHClient()
             client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
@@ -43,7 +44,7 @@ class SSHManager:
                 "hostname": hostname,
                 "port": port,
                 "username": username,
-                "timeout": 30,
+                "timeout": 10,
                 "allow_agent": False,
                 "look_for_keys": False,
             }
@@ -78,11 +79,24 @@ class SSHManager:
             self.redis_manager.save_session(session_id, session_data)
 
             logger.info(f"SSH connection established for session {session_id}")
-            return True
+            return True, None
 
+        except socket.timeout:
+            error_msg = f"Connection timed out - server {hostname}:{port} is not reachable"
+            logger.error(f"Failed to create SSH connection: {error_msg}")
+            return False, error_msg
+        except paramiko.AuthenticationException as e:
+            error_msg = f"Authentication failed: {str(e)}"
+            logger.error(f"Failed to create SSH connection: {error_msg}")
+            return False, error_msg
+        except paramiko.SSHException as e:
+            error_msg = f"SSH error: {str(e)}"
+            logger.error(f"Failed to create SSH connection: {error_msg}")
+            return False, error_msg
         except Exception as e:
-            logger.error(f"Failed to create SSH connection: {str(e)}")
-            return False
+            error_msg = str(e)
+            logger.error(f"Failed to create SSH connection: {error_msg}")
+            return False, error_msg
 
     def _start_keep_alive(self, session_id: str):
         """Start keep-alive thread for connection"""
